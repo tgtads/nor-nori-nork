@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Basque NOR–NORI–NORK Quiz</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f5f6f8; --panel:#fff; --text:#20242b; --muted:#68717e; --border:#dce1e8; --accent:#315fc4; --good:#218653; --bad:#c44747; }
+  @media(prefers-color-scheme:dark){:root{--bg:#171a20;--panel:#222731;--text:#f1f3f6;--muted:#aab2bf;--border:#3a424f;--accent:#82a8ff;--good:#55c78a;--bad:#ff8585}}
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 16px;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  main{max-width:680px;margin:0 auto}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:0 5px 24px #0000000a}
+  .topline{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:13px;font-weight:650}
+  .progress{height:7px;background:var(--bg);border-radius:20px;overflow:hidden;margin:14px 0 25px}
+  .progress span{display:block;height:100%;background:var(--accent);transition:width .25s}
+  .prompt{font-size:clamp(22px,4vw,29px);font-weight:750;line-height:1.25;margin:12px 0 8px}
+  .hint{color:var(--muted);font-size:13px;margin-bottom:20px}
+  .choices{display:grid;gap:10px}
+  .choice{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--border);border-radius:11px;cursor:pointer}
+  .choice:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent)}
+  .choice.correct{border-color:var(--good);background:color-mix(in srgb,var(--good) 10%,transparent)}
+  .choice.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,transparent)}
+  .choice input{width:17px;height:17px;accent-color:var(--accent);flex:none}
+  .choice strong{font-size:16px;font-weight:650}
+  .feedback{margin-top:17px;padding:14px;border-radius:10px;background:var(--bg);font-size:14px}
+  .actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:23px}
+  button{border:0;border-radius:9px;padding:11px 20px;background:var(--accent);color:white;font:inherit;font-weight:700;cursor:pointer}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .muted{color:var(--muted)}
+  .score{font-size:58px;font-weight:800;text-align:center;margin:12px 0}
+  .report-row{padding:13px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .report-row:last-child{border:0}
+  .report-heading{font-weight:750;margin:22px 0 5px}
+  @media(max-width:480px){.panel{padding:18px}.actions{align-items:flex-end}}
+</style>
+</head>
+<body>
+<main>
+  <section class="panel" id="quiz" aria-live="polite"></section>
+</main>
+<script>
+(() => {
+  const root = document.getElementById("quiz");
+
+  // The forms below follow the simplified stem-and-suffix rules supplied
+  // for this exercise. They are not a complete table of standard Basque
+  // auxiliary conjugations.
+  const objects = [
+    { en: "it", stem: "di" },
+    { en: "them", stem: "dizki" }
+  ];
+  const recipients = [
+    { en: "me", suffix: "da" },
+    { en: "him/her", suffix: "o" },
+    { en: "us", suffix: "gu" },
+    { en: "you", suffix: "zu" },
+    { en: "you (plural)", suffix: "zue" },
+    { en: "them", suffix: "e" }
+  ];
+  const subjects = [
+    { en: "I", suffix: "t" },
+    { en: "he/she", suffix: "" },
+    { en: "we", suffix: "gu" },
+    { en: "you", suffix: "zu" },
+    { en: "you (plural)", suffix: "zue" },
+    { en: "they", suffix: "te" }
+  ];
+  const verbs = [
+    { basque: "Eman", english: "gave", tense: "past" },
+    { basque: "Emango", english: "will give", tense: "future" },
+    { basque: "Erakutsi", english: "showed", tense: "past" },
+    { basque: "Esan", english: "have told", tense: "perfect" }
+  ];
+
+  const shuffle = array => {
+    const copy = [...array];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+  const pick = array => array[Math.floor(Math.random() * array.length)];
+
+  function makeForm(object, recipient, subject) {
+    return object.stem + recipient.suffix + subject.suffix;
+  }
+
+  function makeTranslation(verb, object, recipient, subject) {
+    const to = recipient.en === "him/her" ? "him or her" : recipient.en;
+    if (verb.tense === "future")
+      return `${subject.en} will give ${object.en} to ${to}.`;
+    if (verb.tense === "perfect")
+      return `${subject.en} have told ${object.en} to ${to}.`;
+    return `${subject.en} ${verb.english} ${object.en} to ${to}.`;
+  }
+
+  let questions = [];
+  let questionIndex = 0;
+  let selected = null;
+  let answered = false;
+  let results = [];
+
+  function createQuestions() {
+    questions = [];
+    const used = new Set();
+
+    while (questions.length < 5) {
+      const verb = pick(verbs);
+      const object = pick(objects);
+      const recipient = pick(recipients);
+      const subject = pick(subjects);
+      const answer = `${verb.basque} ${makeForm(object, recipient, subject)}`;
+      const key = [verb.basque, object.en, recipient.en, subject.en].join("|");
+      if (used.has(key)) continue;
+      used.add(key);
+
+      const distractors = new Set();
+      let attempts = 0;
+      while (distractors.size < 3 && attempts++ < 500) {
+        const otherObject = pick(objects);
+        const otherRecipient = pick(recipients);
+        const otherSubject = pick(subjects);
+        const candidate =
+          `${verb.basque} ${makeForm(otherObject, otherRecipient, otherSubject)}`;
+        if (candidate !== answer) distractors.add(candidate);
+      }
+
+      questions.push({
+        verb, object, recipient, subject, answer,
+        prompt: makeTranslation(verb, object, recipient, subject),
+        options: shuffle([answer, ...distractors])
+      });
+    }
+  }
+
+  function startQuiz() {
+    questionIndex = 0;
+    selected = null;
+    answered = false;
+    results = [];
+    createQuestions();
+    renderQuestion();
+  }
+
+  function renderQuestion() {
+    if (questionIndex >= questions.length) {
+      renderReport();
+      return;
+    }
+
+    const q = questions[questionIndex];
+    root.innerHTML = `
+      <div class="topline">
+        <span>TRANSLATION PRACTICE</span>
+        <span>Question ${questionIndex + 1} of 5</span>
+      </div>
+      <div class="progress"><span style="width:${questionIndex * 20}%"></span></div>
+      <div class="muted">Choose the correct Basque translation:</div>
+      <div class="prompt">${q.prompt}</div>
+      <div class="hint">NOR (direct object) · NORI (indirect object) · NORK (subject)</div>
+      <div class="choices">
+        ${q.options.map((option, i) => `
+          <label class="choice" data-choice="${i}">
+            <input type="radio" name="answer" value="${i}" ${answered ? "disabled" : ""}>
+            <strong>${option}</strong>
+          </label>`).join("")}
+      </div>
+      <div id="feedback"></div>
+      <div class="actions">
+        <span class="muted" style="font-size:13px">Score: ${results.filter(r => r.correct).length}</span>
+        <button id="action" disabled>${answered ? "Next question" : "Check answer"}</button>
+      </div>`;
+
+    root.querySelectorAll('input[name="answer"]').forEach(input => {
+      input.addEventListener("change", () => {
+        selected = Number(input.value);
+        root.querySelector("#action").disabled = false;
+      });
+    });
+
+    root.querySelector("#action").addEventListener("click", () => {
+      if (!answered) checkAnswer();
+      else {
+        questionIndex++;
+        selected = null;
+        answered = false;
+        renderQuestion();
+      }
+    });
+  }
+
+  function checkAnswer() {
+    if (selected === null) return;
+    const q = questions[questionIndex];
+    const correct = q.options[selected] === q.answer;
+    answered = true;
+    results.push({
+      prompt: q.prompt,
+      chosen: q.options[selected],
+      answer: q.answer,
+      correct
+    });
+
+    root.querySelectorAll(".choice").forEach((label, i) => {
+      const input = label.querySelector("input");
+      input.disabled = true;
+      if (q.options[i] === q.answer) label.classList.add("correct");
+      else if (i === selected) label.classList.add("wrong");
+    });
+
+    root.querySelector("#feedback").innerHTML = `
+      <div class="feedback">
+        <strong style="color:${correct ? "var(--good)" : "var(--bad)"}">
+          ${correct ? "✓ Correct!" : "✗ Not quite."}
+        </strong>
+        <div>Correct answer: <strong>${q.answer}</strong></div>
+        <div class="muted" style="margin-top:7px">
+          ${q.object.stem} (NOR: ${q.object.en}) +
+          ${q.recipient.suffix} (NORI: to ${q.recipient.en}) +
+          ${q.subject.suffix || "∅"} (NORK: ${q.subject.en})
+        </div>
+      </div>`;
+    root.querySelector("#action").textContent =
+      questionIndex === 4 ? "View results" : "Next question";
+  }
+
+  function renderReport() {
+    const score = results.filter(result => result.correct).length;
+    const message = score === 5 ? "Bikain! Excellent!" :
+      score >= 3 ? "Oso ondo! Good work!" : "Keep practising!";
+    root.innerHTML = `
+      <div class="topline" style="justify-content:center">QUIZ COMPLETE</div>
+      <div class="score">${score}<span class="muted" style="font-size:25px"> / 5</span></div>
+      <div style="text-align:center;font-weight:700">${message}</div>
+      <div class="muted" style="text-align:center;font-size:13px;margin:7px 0 20px">
+        ${score * 20}% correct · ${5 - score} incorrect
+      </div>
+      <div class="progress"><span style="width:${score * 20}%"></span></div>
+      <div class="report-heading">Your answer report</div>
+      ${results.map((result, i) => `
+        <div class="report-row">
+          <div style="font-weight:700;margin-bottom:5px">
+            ${result.correct ? "✓" : "✗"} ${i + 1}. ${result.prompt}
+          </div>
+          <div class="muted">Your answer: ${result.chosen}</div>
+          ${result.correct ? "" :
+            `<div>Correct answer: <strong>${result.answer}</strong></div>`}
+        </div>`).join("")}
+      <div style="text-align:center;margin-top:23px">
+        <button id="restart">↻ Play again — new questions</button>
+      </div>`;
+    root.querySelector("#restart").addEventListener("click", startQuiz);
+  }
+
+  startQuiz();
+})();
+</script>
+</body>
+</html>
